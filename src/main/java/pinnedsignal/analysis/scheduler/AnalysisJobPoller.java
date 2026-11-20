@@ -16,19 +16,36 @@ import pinnedsignal.analysis.service.ClaimedJob;
 @RequiredArgsConstructor
 public class AnalysisJobPoller {
 
+    // 폴러는 1초마다 돈다. DB 연결을 기다리느라 한 번이 길어져도 이 시간 안에는 끝나야 한다.
+    // 헬스 체크와 감시기(AnalysisJobPollerWatchdog)가 이 값으로 폴러가 멈췄는지 판단한다.
+    public static final Duration MAX_SILENCE = Duration.ofSeconds(60);
+
     private final AnalysisQueueService queueService;
     private final AnalysisJobRunner runner;
 
     // 헬스 체크가 폴러가 멈추지 않았는지 보는 데 쓴다. 뜬 직후에는 첫 주기가 돌 때까지 살아 있는 것으로 본다.
     private volatile Instant lastPolledAt = Instant.now();
+    // 지금 poll()을 실행 중인 스레드. 폴러가 멈췄을 때 감시기가 이 스레드의 스택을 로그로 남긴다.
+    private volatile Thread pollingThread;
 
     /** 마지막 poll()이 끝난 뒤 maxSilence 안이면 살아 있다. */
     public boolean isAlive(Duration maxSilence) {
-        return Duration.between(lastPolledAt, Instant.now()).compareTo(maxSilence) <= 0;
+        return sinceLastPoll().compareTo(maxSilence) <= 0;
+    }
+
+    /** 마지막 poll()이 끝난 뒤 지난 시간. */
+    public Duration sinceLastPoll() {
+        return Duration.between(lastPolledAt, Instant.now());
+    }
+
+    /** poll()이 실행 중이면 그 스레드. 주기 사이에는 비어 있다. */
+    public Optional<Thread> pollingThread() {
+        return Optional.ofNullable(pollingThread);
     }
 
     @Scheduled(fixedDelay = 1000)
     public void poll() {
+        pollingThread = Thread.currentThread();
         try {
             while (runner.tryAcquireSlot()) {
                 boolean started = false;
@@ -50,5 +67,6 @@ public class AnalysisJobPoller {
             log.atError().addKeyValue("event", "queue.poll_failed").setCause(e).log("failed to poll analysis queue");
         }
         lastPolledAt = Instant.now();
+        pollingThread = null;
     }
 }

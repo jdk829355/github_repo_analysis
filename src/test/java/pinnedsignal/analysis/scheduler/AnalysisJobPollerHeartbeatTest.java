@@ -40,6 +40,15 @@ class AnalysisJobPollerHeartbeatTest {
     }
 
     @Test
+    void forgetsThePollingThreadOnceThePollFinishes() {
+        when(runner.tryAcquireSlot()).thenReturn(false);
+
+        poller.poll();
+
+        assertThat(poller.pollingThread()).isEmpty();
+    }
+
+    @Test
     void keepsBeatingWhenTheDatabaseIsDown() throws InterruptedException {
         when(runner.tryAcquireSlot()).thenReturn(true, false);
         when(queueService.claimNext()).thenThrow(new IllegalStateException("db down"));

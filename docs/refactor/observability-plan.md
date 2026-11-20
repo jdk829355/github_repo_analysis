@@ -141,6 +141,14 @@ Spring 마이그레이션(S-7) 뒤로 앱은 컨테이너 `app` 하나이고 로
   sum(count_over_time({container="github_repo_analysis-app-1"} | json | event="github.rate_limit_low" [5m]))
   ```
 
+- 폴러 멈춤(logs): 결과가 0보다 크면 알린다. 폴러가 60초 넘게 poll을 끝내지 못하면 `AnalysisJobPollerWatchdog`가 1분마다 `queue.poller_stalled`(error)를 남긴다. 멈춘 폴러는 예외를 던지지 않아서 이 이벤트 말고는 로그가 남지 않는다. `stack_trace`에는 멈춘 폴러 스레드의 지금 스택이 들어 있다.
+
+  ```
+  sum(count_over_time({container="github_repo_analysis-app-1"} | json | event="queue.poller_stalled" [5m]))
+  ```
+
+- 2026-11에 폴러가 DB 응답을 기다리며 며칠 동안 멈췄다. Supabase 연결이 앱 모르게 끊긴 것으로 본다. 헬스 체크는 503이었지만 아무도 보지 않았고 로그도 없었다. 그 뒤 PgJDBC `socketTimeout`을 10초로 걸었다(SSL 연결에서는 20초 뒤 끊긴다). 이 알림은 그래도 멈추는 경우를 잡기 위한 것이다.
+
 - 디스크 사용량(prom): 90 이상이 5분 지속되면 알린다.
 
   ```

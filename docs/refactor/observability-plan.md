@@ -147,7 +147,7 @@ Spring 마이그레이션(S-7) 뒤로 앱은 컨테이너 `app` 하나이고 로
   sum(count_over_time({container="github_repo_analysis-app-1"} | json | event="queue.poller_stalled" [5m]))
   ```
 
-- 2026-11에 폴러가 DB 응답을 기다리며 며칠 동안 멈췄다. Supabase 연결이 앱 모르게 끊긴 것으로 본다. 헬스 체크는 503이었지만 아무도 보지 않았고 로그도 없었다. 그 뒤 PgJDBC `socketTimeout`을 10초로 걸었다(SSL 연결에서는 20초 뒤 끊긴다). 이 알림은 그래도 멈추는 경우를 잡기 위한 것이다.
+- 2026-11에 폴러가 DB 쿼리 실행 안에서 멈춰 새 분석이 시작되지 않았다. Supabase 연결이 앱 모르게 끊긴 것으로 본다. Grafana Synthetic Monitoring이 헬스 체크 실패를 메일로 알렸지만 멈춘 폴러는 로그를 남기지 않아서 멈춘 위치는 thread dump로 찾았다. 그 뒤 PgJDBC `socketTimeout`을 10초로 걸었다(SSL 연결에서는 20초 뒤 끊긴다). `queue.poller_stalled` 알림은 그래도 폴러가 멈추면 멈춘 위치까지 로그로 알려 주기 위한 것이다.
 
 - 디스크 사용량(prom): 90 이상이 5분 지속되면 알린다.
 

@@ -46,9 +46,7 @@ services:
       - alloy-data:/var/lib/alloy/data
       # Docker 소켓과, cAdvisor가 컨테이너를 찾을 때 쓰는 containerd 소켓이 있다.
       - /var/run:/var/run:ro
-      # 서버·컨테이너 메트릭을 읽는 호스트 경로.
-      - /:/rootfs:ro
-      - /proc:/host/proc:ro
+      # 컨테이너 메트릭을 읽는 호스트 경로.
       - /sys:/sys:ro
       - /var/lib/docker:/var/lib/docker:ro
     environment:

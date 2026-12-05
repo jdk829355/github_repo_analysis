@@ -3,14 +3,23 @@
     {
       "name": "DS_LOKI",
       "label": "Loki",
-      "description": "grafanacloud-<스택명>-logs",
+      "description": "Alloy가 로그를 보내는 Loki",
       "type": "datasource",
       "pluginId": "loki",
       "pluginName": "Loki"
+    },
+    {
+      "name": "DS_PROM",
+      "label": "Prometheus",
+      "description": "Alloy가 메트릭을 보내는 Prometheus 호환 저장소",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
     }
   ],
   "__requires": [
-    { "type": "datasource", "id": "loki", "name": "Loki", "version": "1.0.0" }
+    { "type": "datasource", "id": "loki", "name": "Loki", "version": "1.0.0" },
+    { "type": "datasource", "id": "prometheus", "name": "Prometheus", "version": "1.0.0" }
   ],
   "uid": "pinned-signal-analysis",
   "title": "Pinned Signal 분석 작업",
@@ -26,7 +35,7 @@
     {
       "id": 1,
       "title": "성공률",
-      "description": "job.completed / (job.completed + job.failed). 선택한 시간 범위 전체 기준이다.",
+      "description": "job.completed / (job.completed + job.failed + job.crashed). 선택한 시간 범위 전체 기준이다. job.interrupted는 크래시한 작업을 재시작 때 다시 세므로 넣지 않는다.",
       "type": "stat",
       "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
       "gridPos": { "x": 0, "y": 0, "w": 6, "h": 8 },
@@ -58,7 +67,7 @@
           "refId": "A",
           "queryType": "instant",
           "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
-          "expr": "sum(count_over_time({container=\"github_repo_analysis-app-1\"} | json | event=\"job.completed\" [$__range])) / (sum(count_over_time({container=\"github_repo_analysis-app-1\"} | json | event=\"job.completed\" [$__range])) + (sum(count_over_time({container=\"github_repo_analysis-app-1\"} | json | event=\"job.failed\" [$__range])) or vector(0)))"
+          "expr": "sum(count_over_time({container=\"github_repo_analysis-app-1\"} | json | event=\"job.completed\" [$__range])) / (sum(count_over_time({container=\"github_repo_analysis-app-1\"} | json | event=\"job.completed\" [$__range])) + (sum(count_over_time({container=\"github_repo_analysis-app-1\"} | json | event=\"job.failed\" [$__range])) or vector(0)) + (sum(count_over_time({container=\"github_repo_analysis-app-1\"} | json | event=\"job.crashed\" [$__range])) or vector(0)))"
         }
       ]
     },
@@ -202,6 +211,102 @@
           "legendFormat": "{{cause}} {{err_statusCode}}",
           "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
           "expr": "sum by (cause, err_statusCode) (count_over_time({container=\"github_repo_analysis-app-1\"} | json | event=\"repo.failed\" | regexp `\"stack_trace\":\"(?:[\\w$]+\\.)*(?P<cause>[\\w$]+)` [1h]))"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "운영",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": { "x": 0, "y": 24, "w": 24, "h": 1 },
+      "panels": []
+    },
+    {
+      "id": 7,
+      "title": "컨테이너 메모리",
+      "description": "working set 기준이다. app 컨테이너의 mem_limit은 서버 커널 문제로 적용되지 않으므로 힙 상한(-Xmx700m)과 비교해서 본다.",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROM}" },
+      "gridPos": { "x": 0, "y": 25, "w": 12, "h": 8 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 0 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "max"], "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "${DS_PROM}" },
+          "legendFormat": "{{name}}",
+          "expr": "sum by (name) (container_memory_working_set_bytes{instance=\"pinned-signal\", name=~\"github_repo_analysis-.*\"})"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "컨테이너 CPU",
+      "description": "1이 CPU 코어 하나를 다 쓰는 상태다.",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROM}" },
+      "gridPos": { "x": 12, "y": 25, "w": 12, "h": 8 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 2,
+          "custom": { "drawStyle": "line", "lineWidth": 2, "fillOpacity": 0 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "max"], "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "${DS_PROM}" },
+          "legendFormat": "{{name}}",
+          "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{instance=\"pinned-signal\", name=~\"github_repo_analysis-.*\"}[$__rate_interval]))"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "장애 이벤트",
+      "description": "정상이면 비어 있어야 하는 이벤트다. 상세 내용은 Explore에서 event 값으로 본다.",
+      "type": "timeseries",
+      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+      "gridPos": { "x": 0, "y": 33, "w": 24, "h": 8 },
+      "interval": "1h",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "custom": { "drawStyle": "bars", "fillOpacity": 70, "lineWidth": 1, "stacking": { "mode": "normal", "group": "A" } }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "table", "placement": "right", "calcs": ["sum"], "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "range",
+          "legendFormat": "{{event}}",
+          "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
+          "expr": "sum by (event) (count_over_time({container=\"github_repo_analysis-app-1\"} | json | event=~\"queue\\\\.poller_stalled|queue\\\\.poll_failed|job\\\\.crashed|job\\\\.interrupted|api\\\\.error|github\\\\.rate_limit_low|llm\\\\.invalid_response\" [1h]))"
         }
       ]
     }

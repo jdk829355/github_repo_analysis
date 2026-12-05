@@ -135,5 +135,3 @@ curl localhost:3000/api/health
 /src/test
 /deploy
 ```
-
-자세한 구조는 [마이그레이션 계획의 디렉터리 구조](refactor/spring-htmx-migration-plan.md#디렉터리-구조)를 따른다.

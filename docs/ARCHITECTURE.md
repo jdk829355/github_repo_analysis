@@ -98,6 +98,13 @@ submit url
 * 재시도는 하지 않는다. 앱이 재시작되면 `PROCESSING`으로 남은 작업은 `FAILED`가 된다.
 * 진행 화면은 `GET /analysis/{jobId}/progress`를 2초마다 불러 HTML 조각을 바꿔 끼운다. 완료되면 리포트로 이동하고 실패하면 실패 문구를 보여 주고 polling을 멈춘다(HTTP 286).
 * `COMPLETED`가 아닌 job은 리포트가 저장돼 있어도 조회·위젯 요청에 404로 응답한다.
+* 폴러가 60초 넘게 poll을 끝내지 못하면 `AnalysisJobPollerWatchdog`가 1분마다 `queue.poller_stalled`(error) 로그를 남긴다. 멈춘 폴러는 예외를 던지지 않아서 이 이벤트 말고는 로그가 남지 않는다. `stack_trace`에는 멈춘 폴러 스레드의 지금 스택이 들어 있다. 아래 쿼리 결과가 0보다 크면 알린다.
+
+  ```
+  sum(count_over_time({container="github_repo_analysis-app-1"} | json | event="queue.poller_stalled" [5m]))
+  ```
+
+* 2026-11에 폴러가 DB 쿼리 실행 안에서 멈춰 새 분석이 시작되지 않았다. Supabase 연결이 앱 모르게 끊긴 것으로 본다. 헬스 체크 실패 알림으로 장애를 알았지만 멈춘 폴러는 로그를 남기지 않아서 멈춘 위치는 thread dump로 찾았다. 그 뒤 PgJDBC `socketTimeout`을 10초로 걸었다(SSL 연결에서는 20초 뒤 끊긴다). `queue.poller_stalled` 알림은 그래도 폴러가 멈추면 멈춘 위치까지 로그로 알려 주기 위한 것이다.
 
 ---
 

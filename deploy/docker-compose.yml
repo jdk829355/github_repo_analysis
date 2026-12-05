@@ -53,10 +53,7 @@ services:
       - /var/lib/docker:/var/lib/docker:ro
     environment:
       - GRAFANA_LOKI_URL=${GRAFANA_LOKI_URL}
-      - GRAFANA_LOKI_USER=${GRAFANA_LOKI_USER}
       - GRAFANA_PROM_URL=${GRAFANA_PROM_URL}
-      - GRAFANA_PROM_USER=${GRAFANA_PROM_USER}
-      - GRAFANA_CLOUD_TOKEN=${GRAFANA_CLOUD_TOKEN}
 
 volumes:
   alloy-data:
